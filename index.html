@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countdowns</title>
+<style>
+  :root {
+    --bg: #0a0606;
+    --panel: #120a0a;
+    --line: #3a1210;
+    --red: #ff2a1f;
+    --dim: #2b0b0a;
+    --text: #ff6a5e;
+    --muted: #c0574e;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Courier New", monospace;
+    font-size: 15px;
+    min-height: 100vh;
+  }
+
+  /* ---------- top bar ---------- */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--panel);
+    border-bottom: 2px solid var(--red);
+    box-shadow: 0 2px 14px rgba(255, 42, 31, 0.35);
+    padding: 12px 16px;
+  }
+  form {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .brand { font-size: 1.1rem; font-weight: bold; color: var(--red); align-self: center; margin-right: 6px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  label.grow { flex: 1 1 180px; }
+  input {
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    height: 38px;
+    padding: 0 10px;
+  }
+  input::placeholder { color: #7a3a35; }
+  input:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+  .add {
+    font: inherit;
+    font-size: 15px;
+    font-weight: bold;
+    height: 38px;
+    padding: 0 18px;
+    color: #1a0504;
+    background: var(--red);
+    border: 0;
+    border-radius: 3px;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(255, 42, 31, 0.5);
+  }
+  .add:hover { filter: brightness(1.15); }
+  .add:focus-visible, .remove:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+  /* ---------- countdown list ---------- */
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  .count { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  .empty { color: var(--muted); margin: 32px 0; }
+
+  .item {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px 18px 20px;
+    margin-bottom: 18px;
+  }
+  .name { margin: 0 90px 2px 0; font-size: 1.1rem; font-weight: bold; color: var(--text); overflow-wrap: anywhere; }
+  .when { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .item.done .when { color: var(--red); }
+  .remove {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  .remove:hover { color: var(--red); border-color: var(--red); }
+
+  /* ---------- 7-segment display ---------- */
+  .display {
+    --dh: clamp(48px, 12vw, 96px);
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(6px, 1.6vw, 16px);
+    transform: skewX(-6deg);
+    transform-origin: left center;
+    width: max-content;
+    max-width: 100%;
+  }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .group { display: flex; gap: calc(var(--dh) * 0.08); }
+  .field .label { font-size: 11px; color: var(--muted); }
+  .colon {
+    height: var(--dh);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(var(--dh) * 0.2);
+  }
+  .colon i {
+    display: block;
+    width: calc(var(--dh) * 0.08);
+    height: calc(var(--dh) * 0.08);
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+  }
+  svg.digit {
+    height: var(--dh);
+    width: calc(var(--dh) * 0.56);
+    display: block;
+    filter: drop-shadow(0 0 5px rgba(255, 42, 31, 0.6));
+  }
+  svg.digit polygon { fill: none; }
+  svg.digit polygon.on { fill: var(--red); }
+  .item.done svg.digit { opacity: 0.45; }
+  .item.done .colon i { opacity: 0.45; }
+</style>
+</head>
+<body>
+<header>
+  <form id="form">
+    <span class="brand">countdowns</span>
+    <label class="grow">name
+      <input id="name" type="text" placeholder="e.g. Trip to the lake" maxlength="60">
+    </label>
+    <label>date and time
+      <input id="when" type="datetime-local" required>
+    </label>
+    <button class="add" type="submit">add countdown</button>
+  </form>
+</header>
+
+<main>
+  <p class="count" id="count"></p>
+  <div id="list"></div>
+</main>
+
+<script>
+(function () {
+  var KEY = "countdowns-v1";
+  var NS = "http://www.w3.org/2000/svg";
+  var listEl = document.getElementById("list");
+  var form = document.getElementById("form");
+  var nameEl = document.getElementById("name");
+  var whenEl = document.getElementById("when");
+  var countEl = document.getElementById("count");
+  var items = [];
+  var rows = {};
+
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY));
+    if (Array.isArray(saved)) items = saved;
+  } catch (e) { /* storage unavailable */ }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+  }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function fmt(ts) {
+    var d = new Date(ts);
+    return d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric", year: "numeric" }) +
+      " at " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  /* ---- 7-segment digit ---- */
+  var H = 4; // half segment thickness
+  function hseg(x, y, len) {
+    return [x, y, x + H, y - H, x + len - H, y - H, x + len, y, x + len - H, y + H, x + H, y + H].join(" ");
+  }
+  function vseg(x, y, len) {
+    return [x, y, x + H, y + H, x + H, y + len - H, x, y + len, x - H, y + len - H, x - H, y + H].join(" ");
+  }
+  var SEGS = {
+    a: hseg(10, 6, 36),  b: vseg(50, 10, 36), c: vseg(50, 54, 36), d: hseg(10, 94, 36),
+    e: vseg(6, 54, 36),  f: vseg(6, 10, 36),  g: hseg(10, 50, 36)
+  };
+  var MAP = {
+    "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
+    "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg"
+  };
+  function makeDigit() {
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 56 100");
+    svg.setAttribute("class", "digit");
+    svg.setAttribute("aria-hidden", "true");
+    svg.segs = {};
+    Object.keys(SEGS).forEach(function (k) {
+      var p = document.createElementNS(NS, "polygon");
+      p.setAttribute("points", SEGS[k]);
+      svg.appendChild(p);
+      svg.segs[k] = p;
+    });
+    svg.v = null;
+    return svg;
+  }
+  function setDigit(svg, ch) {
+    if (svg.v === ch) return;
+    svg.v = ch;
+    var on = MAP[ch] || "";
+    Object.keys(svg.segs).forEach(function (k) {
+      svg.segs[k].setAttribute("class", on.indexOf(k) >= 0 ? "on" : "");
+    });
+  }
+
+  /* ---- group of digits (hours can pass 2 digits) ---- */
+  function makeGroup() { return { box: el("div", "group"), cards: [] }; }
+  function setGroup(g, str) {
+    while (g.cards.length < str.length) {
+      var d = makeDigit();
+      g.box.insertBefore(d, g.box.firstChild);
+      g.cards.unshift(d);
+    }
+    while (g.cards.length > str.length) g.box.removeChild(g.cards.shift());
+    for (var i = 0; i < str.length; i++) setDigit(g.cards[i], str[i]);
+  }
+  function field(label) {
+    var f = el("div", "field");
+    var g = makeGroup();
+    f.appendChild(g.box);
+    f.appendChild(el("span", "label", label));
+    return { box: f, group: g };
+  }
+  function colon() {
+    var c = el("div", "colon");
+    c.appendChild(el("i"));
+    c.appendChild(el("i"));
+    c.setAttribute("aria-hidden", "true");
+    return c;
+  }
+
+  function render() {
+    listEl.textContent = "";
+    rows = {};
+    countEl.textContent = items.length
+      ? items.length + (items.length === 1 ? " countdown, soonest first" : " countdowns, soonest first")
+      : "";
+    if (!items.length) {
+      listEl.appendChild(el("p", "empty", "No countdowns yet. Add one from the bar at the top."));
+      return;
+    }
+    items.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (it) {
+      var row = el("section", "item");
+      row.appendChild(el("h2", "name", it.name || "Untitled"));
+      var when = el("p", "when", fmt(it.t));
+      row.appendChild(when);
+      var rm = el("button", "remove", "remove");
+      rm.type = "button";
+      rm.setAttribute("aria-label", "Remove " + (it.name || "countdown"));
+      rm.addEventListener("click", function () {
+        items = items.filter(function (x) { return x.id !== it.id; });
+        save(); render(); tick();
+      });
+      row.appendChild(rm);
+      var display = el("div", "display");
+      display.setAttribute("role", "timer");
+      var h = field("hours"), m = field("minutes"), s = field("seconds");
+      display.appendChild(h.box);
+      display.appendChild(colon());
+      display.appendChild(m.box);
+      display.appendChild(colon());
+      display.appendChild(s.box);
+      row.appendChild(display);
+      listEl.appendChild(row);
+      rows[it.id] = { row: row, when: when, h: h.group, m: m.group, s: s.group };
+    });
+  }
+
+  function tick() {
+    var now = Date.now();
+    var soonest = null;
+    items.forEach(function (it) {
+      var r = rows[it.id];
+      if (!r) return;
+      var diff = Math.max(0, Math.floor((it.t - now) / 1000));
+      setGroup(r.h, pad(Math.floor(diff / 3600)));
+      setGroup(r.m, pad(Math.floor((diff % 3600) / 60)));
+      setGroup(r.s, pad(diff % 60));
+      var done = it.t <= now;
+      r.row.classList.toggle("done", done);
+      r.when.textContent = (done ? "reached " : "") + fmt(it.t);
+      if (!done && (!soonest || it.t < soonest.t)) soonest = it;
+    });
+    if (soonest) {
+      var d = Math.floor((soonest.t - now) / 1000);
+      document.title = pad(Math.floor(d / 3600)) + ":" + pad(Math.floor((d % 3600) / 60)) + ":" + pad(d % 60) +
+        " until " + (soonest.name || "countdown");
+    } else {
+      document.title = "Countdowns";
+    }
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = new Date(whenEl.value).getTime();
+    if (isNaN(t)) return;
+    items.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: nameEl.value.trim(),
+      t: t
+    });
+    nameEl.value = "";
+    save(); render(); tick();
+  });
+
+  // Start the picker at the next whole hour
+  var d = new Date();
+  d.setHours(d.getHours() + 1, 0, 0, 0);
+  whenEl.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+    "T" + pad(d.getHours()) + ":00";
+
+  render();
+  tick();
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>
